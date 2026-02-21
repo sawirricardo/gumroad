@@ -29,8 +29,12 @@ class Subscription::RestartAtCheckoutService
 
   private
     def updater_service_params
-      perceived_price_cents = params.dig(:purchase, :perceived_price_cents)&.to_i ||
-                              subscription.current_subscription_price_cents
+      perceived_price_cents =
+        if use_subscription_renewal_price?
+          subscription.current_subscription_price_cents
+        else
+          params.dig(:purchase, :perceived_price_cents)&.to_i || subscription.current_subscription_price_cents
+        end
 
       {
         variants: params[:variants] || default_variant_ids,
@@ -49,6 +53,27 @@ class Subscription::RestartAtCheckoutService
 
     def default_variant_ids
       subscription.original_purchase.variant_attributes.map(&:external_id)
+    end
+
+    def use_subscription_renewal_price?
+      return false unless subscription.has_fixed_length?
+
+      requested_variant_ids = (params[:variants] || default_variant_ids).map(&:to_s).sort
+      default_ids = default_variant_ids.map(&:to_s).sort
+      requested_recurrence = requested_price&.recurrence || subscription.recurrence
+
+      requested_variant_ids == default_ids && requested_recurrence == subscription.recurrence
+    end
+
+    def requested_price
+      return @requested_price if defined?(@requested_price)
+
+      @requested_price =
+        if params[:price_id].present?
+          product.prices.is_buy.find_by_external_id(params[:price_id])
+        else
+          subscription.price
+        end
     end
 
     def use_existing_card?

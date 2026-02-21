@@ -3546,6 +3546,30 @@ describe Purchase::CreateService, :vcr do
       end
     end
 
+    context "when buyer has an ended fixed-length subscription" do
+      let!(:subscription) do
+        create_subscription_for(
+          product: membership_product,
+          purchaser: buyer,
+          email: email,
+          charge_occurrence_count: 1,
+          ended_at: 1.day.ago,
+          deactivated_at: 1.day.ago
+        )
+      end
+
+      it "restarts the subscription and returns the original purchase" do
+        updater_service = instance_double(Subscription::UpdaterService)
+        allow(Subscription::UpdaterService).to receive(:new).and_return(updater_service)
+        allow(updater_service).to receive(:perform).and_return({ success: true, success_message: "Membership restarted" })
+
+        purchase, error = Purchase::CreateService.new(product: membership_product, params: membership_params, buyer:).perform
+
+        expect(error).to be_nil
+        expect(purchase).to eq(subscription.original_purchase)
+      end
+    end
+
     context "when purchase is a gift" do
       let!(:subscription) do
         create_subscription_for(

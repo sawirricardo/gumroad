@@ -30,9 +30,13 @@ module BasePrice::Shared
       suggested_price = attributes[:suggested_price]
       # TODO: :product_edit_react cleanup
       suggested_price_cents = attributes[:suggested_price_cents] || (suggested_price.present? ? clean_price(suggested_price) : nil)
+      renewal_price = attributes[:renewal_price]
+      # TODO: :product_edit_react cleanup
+      renewal_price_cents = attributes[:renewal_price_cents] || (renewal_price.present? ? clean_price(renewal_price) : nil)
       create_or_update_new_price!(
         price_cents:,
         suggested_price_cents:,
+        renewal_price_cents:,
         recurrence:,
         is_rental: false
       )
@@ -70,7 +74,7 @@ module BasePrice::Shared
     # is_rental - Indicating if the newly created Price is for rentals.
     # suggested_price_cents - The suggested amount to pay if pay-what-you-want is enabled. Can be nil if PWYW is not enabled.
     #
-    def create_or_update_new_price!(price_cents:, recurrence:, is_rental:, suggested_price_cents: nil)
+    def create_or_update_new_price!(price_cents:, recurrence:, is_rental:, suggested_price_cents: nil, renewal_price_cents: nil)
       if is_rental && price_cents.nil?
         errors.add(:base, "Please enter the rental price.")
         raise ActiveRecord::RecordInvalid.new(self)
@@ -83,6 +87,7 @@ module BasePrice::Shared
         price = scoped_prices.last || scoped_prices.new
         price.price_cents = price_cents
         price.suggested_price_cents = suggested_price_cents
+        price.renewal_price_cents = renewal_price_cents
         price.is_rental = is_rental
         changed = price.changed?
         begin
@@ -100,6 +105,6 @@ module BasePrice::Shared
     end
 
     def prices_to_validate
-      prices.alive.where(currency: price_currency_type).pluck(:price_cents)
+      prices.alive.where(currency: price_currency_type).pluck(:price_cents, :renewal_price_cents).flatten.compact
     end
 end

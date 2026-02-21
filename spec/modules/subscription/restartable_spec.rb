@@ -84,11 +84,30 @@ describe Subscription::Restartable, :sidekiq_inline do
       end
     end
 
-    context "when subscription has ended" do
+    context "when subscription has ended and is fixed-length" do
       let!(:subscription) do
         create_subscription_with_purchase(
           product: product,
           purchaser: buyer,
+          charge_occurrence_count: 12,
+          ended_at: 1.day.ago,
+          deactivated_at: 1.day.ago
+        )
+      end
+
+      it "returns the subscription" do
+        result = Subscription.restartable_for_product_and_buyer(product: product, buyer: buyer)
+        expect(result).to eq(subscription)
+      end
+    end
+
+    context "when subscription has ended and is an installment plan" do
+      let!(:subscription) do
+        create_subscription_with_purchase(
+          product: product,
+          purchaser: buyer,
+          charge_occurrence_count: 3,
+          is_installment_plan: true,
           ended_at: 1.day.ago,
           deactivated_at: 1.day.ago
         )

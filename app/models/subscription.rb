@@ -199,6 +199,8 @@ class Subscription < ApplicationRecord
   def current_subscription_price_cents
     if is_installment_plan
       original_purchase.minimum_paid_price_cents
+    elsif renewal_price_applies? && renewal_price_for_current_plan_cents.present?
+      renewal_price_for_current_plan_cents
     else
       discount_applies_to_next_charge? ?
         original_purchase.displayed_price_cents :
@@ -686,12 +688,14 @@ class Subscription < ApplicationRecord
       now = Time.current
       pending_cancellation = cancelled_at.present? && cancelled_at > now
       is_deactivated = deactivated_at.present?
+      should_reset_ended_at = ended_at.present? && has_fixed_length? && !is_installment_plan?
 
       self.user_requested_cancellation_at = nil
       self.cancelled_at = nil
       self.deactivated_at = nil
       self.cancelled_by_admin = false
       self.cancelled_by_buyer = false
+      self.ended_at = nil if should_reset_ended_at
       self.failed_at = nil unless pending_cancellation
       save!
       original_purchase&.add_to_audience_member_details
@@ -754,11 +758,18 @@ class Subscription < ApplicationRecord
   end
 
   def charges_completed?
-    has_fixed_length? && purchases.successful.count == charge_occurrence_count
+    return false unless has_fixed_length?
+    return false if charge_occurrence_count <= 0
+
+    successful_charges_count.positive? && successful_charges_in_current_cycle.zero?
   end
 
   def remaining_charges_count
-    has_fixed_length? ? charge_occurrence_count - purchases.successful.count : 0
+    return 0 unless has_fixed_length?
+    return 0 if charge_occurrence_count <= 0
+    return charge_occurrence_count if successful_charges_count.zero?
+
+    successful_charges_in_current_cycle.zero? ? 0 : charge_occurrence_count - successful_charges_in_current_cycle
   end
 
   # Certain events should transition the subscription from pending cancellation to cancelled thus not allowing the customer access to updates.
@@ -929,6 +940,31 @@ class Subscription < ApplicationRecord
     def tier_price
       return nil unless original_purchase.link.is_tiered_membership? && tier.present?
       tier.prices.alive.is_buy.find_by(recurrence:)
+    end
+
+    def successful_charges_count
+      purchases.successful.count
+    end
+
+    def successful_charges_in_current_cycle
+      return 0 unless has_fixed_length?
+      return 0 if charge_occurrence_count <= 0
+
+      successful_charges_count % charge_occurrence_count
+    end
+
+    def renewal_price_applies?
+      has_fixed_length? && successful_charges_count >= charge_occurrence_count
+    end
+
+    def renewal_price_for_current_plan_cents
+      recurrence_price = if link.is_tiered_membership? && tier.present?
+        tier.prices.alive.is_buy.find_by(recurrence:) || tier.prices.is_buy.where(recurrence:).order(deleted_at: :desc).take
+      else
+        link.prices.alive.is_buy.find_by(recurrence:) || link.prices.is_buy.where(recurrence:).order(deleted_at: :desc).take
+      end
+
+      recurrence_price&.renewal_price_cents
     end
 
     def create_purchase_event(purchase, template_purchase: nil)

@@ -21,6 +21,12 @@ class VariantPrice < BasePrice
     display_price_for_price_cents(suggested_price_cents, symbol: false)
   end
 
+  def renewal_price_formatted_without_symbol
+    return nil if renewal_price_cents.blank?
+
+    display_price_for_price_cents(renewal_price_cents, symbol: false)
+  end
+
   private
     def display_price_for_price_cents(price_cents, additional_attrs = {})
       attrs = { no_cents_if_whole: true, symbol: true }.merge(additional_attrs)

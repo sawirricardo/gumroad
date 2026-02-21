@@ -3076,8 +3076,34 @@ describe Subscription, :vcr do
       expect(@subscription.charges_completed?).to be(false)
     end
 
+    it "returns `false` after a new renewal cycle has started" do
+      @subscription.update_columns(charge_occurrence_count: 2)
+
+      create(:purchase, link: @subscription.link, subscription: @subscription, purchaser: @subscription.user)
+      create(:purchase, link: @subscription.link, subscription: @subscription, purchaser: @subscription.user)
+
+      expect(@subscription.charges_completed?).to be(false)
+    end
+
     it "returns `false` when the subscription has no set number of charges" do
       expect(@subscription.charges_completed?).to be(false)
+    end
+  end
+
+  describe "#remaining_charges_count" do
+    it "returns remaining charges in the current cycle for fixed-length subscriptions" do
+      product = create(:membership_product)
+      subscription = create(:subscription, link: product)
+      create(:purchase, is_original_subscription_purchase: true, link: product, subscription:, purchaser: subscription.user)
+      subscription.update_columns(charge_occurrence_count: 2)
+
+      expect(subscription.remaining_charges_count).to eq(1)
+
+      create(:purchase, link: product, subscription:, purchaser: subscription.user)
+      expect(subscription.remaining_charges_count).to eq(0)
+
+      create(:purchase, link: product, subscription:, purchaser: subscription.user)
+      expect(subscription.remaining_charges_count).to eq(1)
     end
   end
 
@@ -3128,6 +3154,24 @@ describe Subscription, :vcr do
         it "returns the original purchase's displayed price" do
           expect(@subscription.current_subscription_price_cents).to eq(900)
         end
+      end
+    end
+
+    context "when a fixed-length subscription has renewal pricing" do
+      it "uses the renewal price after completing the first cycle" do
+        @subscription.original_purchase.update!(displayed_price_cents: 1234)
+        @subscription.update!(charge_occurrence_count: 1)
+        @product.default_price.update!(renewal_price_cents: 500)
+
+        expect(@subscription.current_subscription_price_cents).to eq(500)
+      end
+
+      it "uses the original price before the initial cycle is complete" do
+        @subscription.original_purchase.update!(displayed_price_cents: 1234)
+        @subscription.update!(charge_occurrence_count: 2)
+        @product.default_price.update!(renewal_price_cents: 500)
+
+        expect(@subscription.current_subscription_price_cents).to eq(1234)
       end
     end
 
@@ -3281,6 +3325,16 @@ describe Subscription, :vcr do
       @subscription.resubscribe!
 
       expect(@subscription.alive?(include_pending_cancellation: false)).to be(false)
+    end
+
+    it "restarts fixed-length subscriptions that have ended" do
+      @subscription.update!(charge_occurrence_count: 1)
+      @subscription.end_subscription!
+
+      @subscription.resubscribe!
+
+      expect(@subscription.alive?(include_pending_cancellation: false)).to be(true)
+      expect(@subscription.ended_at).to be_nil
     end
 
     it "returns true if new charge is not needed" do

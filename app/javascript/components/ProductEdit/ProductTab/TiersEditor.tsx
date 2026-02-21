@@ -188,6 +188,7 @@ const TierEditor = ({
     .map(([name]) => name);
 
   const allEnabledPricesAreZero = areAllEnabledPricesZero(tier.recurrence_price_values);
+  const showRenewalPricing = product.duration_in_months !== null;
 
   return (
     <Row role="listitem">
@@ -258,12 +259,12 @@ const TierEditor = ({
                 gridTemplateColumns: "repeat(auto-fit, max(var(--dynamic-grid), 50% - var(--spacer-3) / 2))",
               }}
             >
-              <legend>Pricing</legend>
+              <legend>{showRenewalPricing ? "Pricing (initial + renewal)" : "Pricing"}</legend>
               {Object.entries(tier.recurrence_price_values).map(([recurrence, value]) => (
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "max-content 1fr",
+                    gridTemplateColumns: showRenewalPricing ? "max-content 1fr 1fr" : "max-content 1fr",
                     alignItems: "center",
                     gap: "var(--spacer-2)",
                   }}
@@ -286,6 +287,18 @@ const TierEditor = ({
                     disabled={!value.enabled}
                     ariaLabel={`Amount ${perRecurrenceLabels[recurrence]}`}
                   />
+                  {showRenewalPricing ? (
+                    <PriceInput
+                      id={`${uid}-renewal-price`}
+                      currencyCode={currencyType}
+                      cents={value.renewal_price_cents ?? null}
+                      onChange={(renewal_price_cents) => updateRecurrencePriceValue(recurrence, { renewal_price_cents })}
+                      placeholder={PLACEHOLDER_VALUES[recurrence]}
+                      suffix={`${perRecurrenceLabels[recurrence]} renewal`}
+                      disabled={!value.enabled}
+                      ariaLabel={`Renewal amount ${perRecurrenceLabels[recurrence]}`}
+                    />
+                  ) : null}
                 </div>
               ))}
             </fieldset>

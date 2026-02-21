@@ -19,6 +19,8 @@ module Variant::Prices
         product_recurrence_attributes[:price_cents] = 0 if recurrence_attributes[:price_cents].present?
         product_recurrence_attributes[:suggested_price] = "0" if recurrence_attributes[:suggested_price].present?
         product_recurrence_attributes[:suggested_price_cents] = 0 if recurrence_attributes[:suggested_price_cents].present?
+        product_recurrence_attributes.delete(:renewal_price)
+        product_recurrence_attributes.delete(:renewal_price_cents)
         values[recurrence] = product_recurrence_attributes
       end
       link.save_recurring_prices!(product_recurrence_price_values)

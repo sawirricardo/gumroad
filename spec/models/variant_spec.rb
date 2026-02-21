@@ -526,7 +526,7 @@ describe Variant do
         it "includes prices and pay-what-you-want state" do
           variant = create(:variant, customizable_price: true)
           create(:price, link: variant.link, recurrence: "monthly")
-          create(:variant_price, variant:, suggested_price_cents: 5_00, price_cents: 3_00, recurrence: "monthly")
+          create(:variant_price, variant:, suggested_price_cents: 5_00, renewal_price_cents: 2_00, price_cents: 3_00, recurrence: "monthly")
 
           variant_hash = variant.as_json
           prices_hash = variant_hash["recurrence_price_values"]
@@ -535,6 +535,7 @@ describe Variant do
           expect(prices_hash["monthly"][:enabled]).to eq true
           expect(prices_hash["monthly"][:price]).to eq "3"
           expect(prices_hash["monthly"][:suggested_price]).to eq "5"
+          expect(prices_hash["monthly"][:renewal_price]).to eq "2"
         end
       end
 
@@ -703,6 +704,7 @@ describe Variant do
           price: "20",
           suggested_price: "25",
           suggested_price_cents: 2500,
+          renewal_price_cents: 1500,
         },
         BasePrice::Recurrence::YEARLY => {
           enabled: true,
@@ -723,8 +725,10 @@ describe Variant do
       expect(prices.length).to eq 2
       expect(monthly_price.price_cents).to eq 2000
       expect(monthly_price.suggested_price_cents).to eq 2500
+      expect(monthly_price.renewal_price_cents).to eq 1500
       expect(yearly_price.price_cents).to eq 9999
       expect(yearly_price.suggested_price_cents).to be_nil
+      expect(yearly_price.renewal_price_cents).to be_nil
     end
 
     it "saves product prices with price_cents 0" do
@@ -737,8 +741,10 @@ describe Variant do
       expect(prices.length).to eq 2
       expect(monthly_price.price_cents).to eq 0
       expect(monthly_price.suggested_price_cents).to eq 0
+      expect(monthly_price.renewal_price_cents).to be_nil
       expect(yearly_price.price_cents).to eq 0
       expect(yearly_price.suggested_price_cents).to be_nil
+      expect(yearly_price.renewal_price_cents).to be_nil
     end
 
     it "deletes any old prices" do

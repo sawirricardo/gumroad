@@ -90,6 +90,48 @@ describe Subscription::RestartAtCheckoutService do
         expect(transformed_params[:use_existing_card]).to be true
       end
 
+      it "uses renewal price for fixed-length renewals when restarting the same plan" do
+        subscription.update!(charge_occurrence_count: 1)
+        tier = subscription.original_purchase.variant_attributes.first
+        tier_price = tier.prices.alive.is_buy.find_by(recurrence: subscription.recurrence) ||
+          create(:variant_price, variant: tier, recurrence: subscription.recurrence, price_cents: product.price_cents)
+        tier_price.update!(renewal_price_cents: 2_00)
+        params = base_params.merge(price_id: subscription.price.external_id)
+
+        service = described_class.new(
+          subscription: subscription,
+          product: product,
+          params: params,
+          buyer: buyer
+        )
+
+        transformed_params = service.send(:updater_service_params)
+
+        expect(transformed_params[:perceived_price_cents]).to eq(2_00)
+        expect(transformed_params[:perceived_upgrade_price_cents]).to eq(2_00)
+      end
+
+      it "uses renewal price when a different price_id with the same recurrence is selected" do
+        subscription.update!(charge_occurrence_count: 1)
+        tier = subscription.original_purchase.variant_attributes.first
+        tier_price = tier.prices.alive.is_buy.find_by(recurrence: subscription.recurrence) ||
+          create(:variant_price, variant: tier, recurrence: subscription.recurrence, price_cents: product.price_cents)
+        tier_price.update!(renewal_price_cents: 2_00)
+        another_monthly_price = create(:price, link: product, recurrence: subscription.recurrence, price_cents: 99_00)
+
+        service = described_class.new(
+          subscription: subscription,
+          product: product,
+          params: base_params.merge(price_id: another_monthly_price.external_id),
+          buyer: buyer
+        )
+
+        transformed_params = service.send(:updater_service_params)
+
+        expect(transformed_params[:perceived_price_cents]).to eq(2_00)
+        expect(transformed_params[:perceived_upgrade_price_cents]).to eq(2_00)
+      end
+
       it "forwards stripe_customer_id and stripe_setup_intent_id to UpdaterService" do
         params_with_stripe = base_params.merge(
           stripe_payment_method_id: "pm_123",
